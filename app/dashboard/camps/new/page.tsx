@@ -13,25 +13,63 @@ export default function NewCampPage() {
     setLoading(true); setError("");
     const form = new FormData(event.currentTarget);
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setError("Please sign in again."); setLoading(false); return; }
+    try {
+      const { data, error: authError } = await supabase.auth.getUser();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const hasMatchingSession =
+        Boolean(sessionData.session?.access_token) &&
+        sessionData.session?.user.id === data.user?.id;
+      if (authError || !data.user || !hasMatchingSession) {
+        router.replace(`/login?next=${encodeURIComponent("/dashboard/camps/new")}`);
+        return;
+      }
+      if (process.env.NODE_ENV === "development") {
+        console.info("Camp creation preflight", {
+          execution: "browser",
+          authenticatedUserId: data.user.id,
+          validSession: hasMatchingSession,
+        });
+      }
+    } catch {
+      setError("Could not verify your sign-in. Check your connection and try again.");
+      setLoading(false);
+      return;
+    }
     const slug = String(form.get("slug"));
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) { setError("Use lowercase letters, numbers and hyphens only."); setLoading(false); return; }
     const start = String(form.get("start_date"));
     const end = String(form.get("end_date"));
     if (end < start) { setError("End date must be on or after the start date."); setLoading(false); return; }
-    const { data, error: createError } = await supabase.from("camps").insert({
-      name: form.get("name"),
-      slug,
-      start_date: start,
-      end_date: end,
-      timezone: form.get("timezone"),
-      status: form.get("status"),
-      public_scoreboard_enabled: form.get("public_scoreboard") === "on",
-      created_by: user.id,
-    }).select("id").single();
-    if (createError) { setError(createError.message); setLoading(false); return; }
-    router.push(`/dashboard/camps/${data.id}`);
+    try {
+      const response = await fetch("/api/camps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.get("name"),
+          slug,
+          start_date: start,
+          end_date: end,
+          timezone: form.get("timezone"),
+          status: form.get("status"),
+          public_scoreboard_enabled: form.get("public_scoreboard") === "on",
+        }),
+      });
+      const result = await response.json();
+      if (response.status === 401) {
+        router.replace(`/login?next=${encodeURIComponent("/dashboard/camps/new")}`);
+        return;
+      }
+      if (!response.ok) {
+        setError(result.error || "Camp creation failed. Please try again.");
+        setLoading(false);
+        return;
+      }
+      router.push(`/dashboard/camps/${result.id}`);
+      router.refresh();
+    } catch {
+      setError("Could not reach the server. Check your connection and try again.");
+      setLoading(false);
+    }
   }
   return (
     <form onSubmit={submit} className="card max-w-2xl p-6">

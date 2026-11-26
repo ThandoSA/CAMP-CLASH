@@ -11,7 +11,7 @@ CAMP CLASH is a responsive, role-based camp competition and live points system b
 5. Copy `.env.example` to `.env.local` and set:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-6. Start the app and sign in, then create the first camp at `/dashboard/camps/new`. The SQL trigger assigns the signed-in creator as `camp_admin`.
+6. Start the app and sign in, then create the first camp at `/dashboard/camps/new`. Camp creation is submitted to a cookie-authenticated server route; the route checks the current user, leaves `created_by` to the database `auth.uid()` default, and verifies the SQL trigger assigned the creator as `camp_admin`.
 
 Never expose `SUPABASE_SECRET_KEY` in this app or in a `NEXT_PUBLIC_` variable. The MVP does not use the Supabase Admin API.
 
