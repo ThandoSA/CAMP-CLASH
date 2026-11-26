@@ -47,3 +47,22 @@ test("SQL setup contains no temporary camp auth diagnostic and retains camp RLS 
   assert.match(sql, /create policy "Authenticated users create camps for themselves"[\s\S]*?with check \(created_by = \(select auth\.uid\(\)\)\)/);
   assert.match(sql, /create trigger on_camp_created_add_creator[\s\S]*?after insert on public\.camps[\s\S]*?execute function public\.add_camp_creator_as_admin\(\)/);
 });
+
+test("team manager validates colours, stores logos under camp/team paths, and protects non-admin UI", () => {
+  const manager = readFileSync(new URL("../app/dashboard/teams/TeamsManager.tsx", import.meta.url), "utf8");
+  assert.match(manager, /#\[0-9A-F\]\{6\}/);
+  assert.match(manager, /\$\{campId\}\/\$\{team\.id\}\/\$\{crypto\.randomUUID\(\)\}/);
+  assert.match(manager, /from\("team-logos"\)\s*\.upload/);
+  assert.match(manager, /canManage && \(/);
+  assert.match(manager, /Activate for scoring/);
+});
+
+test("camp dashboard previews teams and score entry uses active teams", () => {
+  const campPage = readFileSync(new URL("../app/dashboard/camps/[campId]/page.tsx", import.meta.url), "utf8");
+  const campEditor = readFileSync(new URL("../app/dashboard/camps/[campId]/CampEditor.tsx", import.meta.url), "utf8");
+  const leaderPage = readFileSync(new URL("../app/leader/page.tsx", import.meta.url), "utf8");
+  assert.match(campPage, /\.from\("teams"\)/);
+  assert.match(campEditor, /Registered teams/);
+  assert.match(campEditor, /Ready for scoring/);
+  assert.match(leaderPage, /\.eq\("is_active",true\)/);
+});

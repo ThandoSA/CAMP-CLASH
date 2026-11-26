@@ -1,11 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
-export default function CampEditor({ camp, memberships }: { camp: any; memberships: any[] }) {
+type CampTeam = {
+  id: string;
+  name: string;
+  colour: string;
+  logo_path: string | null;
+  logo_url: string | null;
+  slogan: string | null;
+  is_active: boolean;
+};
+
+export default function CampEditor({ camp, memberships, teams }: { camp: any; memberships: any[]; teams: CampTeam[] }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const activeTeams = teams.filter(team => team.is_active);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaved(false); setError("");
@@ -21,6 +34,43 @@ export default function CampEditor({ camp, memberships }: { camp: any; membershi
   }
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+      <section className="card p-6 xl:col-span-2" aria-labelledby="registered-teams-heading">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 id="registered-teams-heading" className="text-xl font-black">Registered teams</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              {activeTeams.length} active team{activeTeams.length === 1 ? "" : "s"} ready for Game and Hype Session scoring
+              {teams.length > activeTeams.length ? ` · ${teams.length - activeTeams.length} inactive` : ""}
+            </p>
+          </div>
+          <Link className="btn btn-secondary" href={`/dashboard/teams?campId=${camp.id}`}>Manage teams</Link>
+        </div>
+        {teams.length === 0 ? (
+          <div className="mt-5 rounded-xl border border-dashed border-slate-700 p-6 text-center">
+            <p className="font-bold">No teams registered yet</p>
+            <p className="mt-1 text-sm text-slate-400">Add teams before assigning game and Hype Session scores.</p>
+          </div>
+        ) : (
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {teams.map(team => (
+              <article key={team.id} className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3" style={{ borderLeft: `4px solid ${team.colour}` }}>
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-900 font-black text-slate-400">
+                  {team.logo_url
+                    ? <Image src={team.logo_url} alt={`${team.name} team logo`} width={48} height={48} unoptimized className="h-full w-full object-cover" />
+                    : team.name.slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate font-black">{team.name}</p>
+                  <p className="truncate text-xs text-slate-400">{team.slogan || "No slogan"}</p>
+                  <p className={`mt-1 text-[10px] font-bold uppercase ${team.is_active ? "text-emerald-300" : "text-slate-500"}`}>
+                    {team.is_active ? "Ready for scoring" : "Inactive"}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
       <form onSubmit={submit} className="card p-6">
         <h1 className="text-3xl font-black">Camp settings</h1>
         {error && <div role="alert" className="mt-4 rounded-xl bg-red-400/10 p-3 text-red-200">{error}</div>}

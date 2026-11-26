@@ -30,13 +30,15 @@ Open `http://localhost:3000`.
 - `/dashboard` - Role-aware camp overview
 - `/dashboard/camps/new` - Create a camp
 - `/dashboard/camps/[campId]` - Camp settings and membership
-- `/dashboard/teams` - Team management and logo uploads
+- `/dashboard/teams` - Camp-scoped team management with logo uploads, colour selection, slogans and scoring activation
 - `/dashboard/activities` - Games and Hype Session configuration
 - `/dashboard/leaders` - Members and activity assignments
 - `/dashboard/scores` - Ledger, adjustments, reversal, CSV export and print view
 - `/leader` - Phone-first game leader score submission
 - `/leaderboard` - Logged-in member standings
 - `/display/[campSlug]` - Public projector view
+
+The camp dashboard previews registered teams and indicates which active teams are ready for scorekeepers. Only active teams appear in the leader score-entry form.
 
 ## Adding game leaders
 
