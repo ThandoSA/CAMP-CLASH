@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const sql = readFileSync(new URL("../camp_clash_supabase_setup.sql", import.meta.url), "utf8");
 
@@ -28,15 +28,17 @@ test("camp creation remains authenticated and creates the creator admin membersh
   assert.match(sql, /values \(new\.id, new\.created_by, 'camp_admin'::public\.camp_role\)/);
 });
 
-test("camp creation API verifies the cookie session and inserts the authenticated user ID", async () => {
-  const route = readFileSync(new URL("../app/api/camps/route.ts", import.meta.url), "utf8");
-  assert.match(route, /supabase\.auth\.getUser\(\)/);
-  assert.match(route, /\.from\("camps"\)\s*\.insert\(\{/);
-  assert.match(route, /created_by: insertUser\.id/);
-  assert.match(route, /Camp creation request/);
-  assert.match(route, /session\?\.user\.id === insertUser\?\.id/);
-  assert.match(route, /details: createError\.details/);
-  assert.match(route, /hint: createError\.hint/);
-  assert.match(route, /\.from\("camp_memberships"\)/);
-  assert.match(route, /membership\?\.role !== "camp_admin"/);
+test("camp form authenticates, inserts without RETURNING, then reads after creator membership trigger", () => {
+  const form = readFileSync(new URL("../app/dashboard/camps/new/page.tsx", import.meta.url), "utf8");
+  assert.match(form, /createClient\(\)/);
+  assert.match(form, /supabase\.auth\.getUser\(\)/);
+  assert.match(form, /\.from\("camps"\)\s*\.insert\(\{\s*\.\.\.payload,\s*created_by:\s*user\.id\s*\}\);/s);
+  assert.match(form, /\.from\("camps"\)\s*\.select\("id"\)\s*\.eq\("slug",\s*slug\)\s*\.eq\("created_by",\s*user\.id\)/s);
+  assert.match(form, /\.from\("camp_memberships"\)/);
+  assert.match(form, /membership\?\.role !== "camp_admin"/);
+  assert.match(form, /insertPayload:/);
+  assert.match(form, /details: createError\.details/);
+  assert.match(form, /hint: createError\.hint/);
+  assert.doesNotMatch(form, /fetch\(["']\/api\/camps/);
+  assert.equal(existsSync(new URL("../app/api/camps/route.ts", import.meta.url)), false);
 });

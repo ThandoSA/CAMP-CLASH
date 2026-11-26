@@ -13,58 +13,126 @@ export default function NewCampPage() {
     setLoading(true); setError("");
     const form = new FormData(event.currentTarget);
     const supabase = createClient();
-    try {
-      const { data, error: authError } = await supabase.auth.getUser();
-      const { data: sessionData } = await supabase.auth.getSession();
-      const hasMatchingSession =
-        Boolean(sessionData.session?.access_token) &&
-        sessionData.session?.user.id === data.user?.id;
-      if (authError || !data.user || !hasMatchingSession) {
-        router.replace(`/login?next=${encodeURIComponent("/dashboard/camps/new")}`);
-        return;
-      }
-      if (process.env.NODE_ENV === "development") {
-        console.info("Camp creation preflight", {
-          execution: "browser",
-          authenticatedUserId: data.user.id,
-          validSession: hasMatchingSession,
-        });
-      }
-    } catch {
-      setError("Could not verify your sign-in. Check your connection and try again.");
-      setLoading(false);
-      return;
-    }
     const slug = String(form.get("slug"));
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) { setError("Use lowercase letters, numbers and hyphens only."); setLoading(false); return; }
     const start = String(form.get("start_date"));
     const end = String(form.get("end_date"));
     if (end < start) { setError("End date must be on or after the start date."); setLoading(false); return; }
+
+    const name = String(form.get("name")).trim();
+    const timezone = String(form.get("timezone")).trim();
+    const status = String(form.get("status"));
+    const payload = {
+      name,
+      slug,
+      start_date: start,
+      end_date: end,
+      timezone,
+      status,
+      public_scoreboard_enabled: form.get("public_scoreboard") === "on",
+    };
+
     try {
-      const response = await fetch("/api/camps", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.get("name"),
-          slug,
-          start_date: start,
-          end_date: end,
-          timezone: form.get("timezone"),
-          status: form.get("status"),
-          public_scoreboard_enabled: form.get("public_scoreboard") === "on",
-        }),
-      });
-      const result = await response.json();
-      if (response.status === 401) {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user) {
+        if (process.env.NODE_ENV === "development") {
+          console.error("Camp creation authentication failed", {
+            execution: "browser",
+            authenticatedUserId: user?.id ?? null,
+            validSession: false,
+            code: authError?.code,
+            message: authError?.message,
+          });
+        }
         router.replace(`/login?next=${encodeURIComponent("/dashboard/camps/new")}`);
         return;
       }
-      if (!response.ok) {
-        setError(result.error || "Camp creation failed. Please try again.");
+
+      if (process.env.NODE_ENV === "development") {
+        console.info("Creating camp with authenticated browser client", {
+          execution: "browser",
+          authenticatedUserId: user.id,
+          validSession: true,
+          projectHost: new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).host,
+          insertPayload: { ...payload, created_by: user.id },
+        });
+      }
+
+      const { error: createError } = await supabase
+        .from("camps")
+        .insert({ ...payload, created_by: user.id });
+
+      if (createError) {
+        if (process.env.NODE_ENV === "development") {
+          console.error("Camp creation failed", {
+            execution: "browser",
+            authenticatedUserId: user.id,
+            validSession: true,
+            projectHost: new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).host,
+            insertPayload: { ...payload, created_by: user.id },
+            code: createError.code,
+            message: createError.message,
+            details: createError.details,
+            hint: createError.hint,
+          });
+        }
+        setError(
+          process.env.NODE_ENV === "development"
+            ? `Camp creation failed (${createError.code || "unknown"}): ${createError.message}${createError.details ? ` Details: ${createError.details}` : ""}${createError.hint ? ` Hint: ${createError.hint}` : ""}`
+            : "Camp creation failed. Check the camp details and try again.",
+        );
         setLoading(false);
         return;
       }
-      router.push(`/dashboard/camps/${result.id}`);
+
+      const { data: camp, error: campReadError } = await supabase
+        .from("camps")
+        .select("id")
+        .eq("slug", slug)
+        .eq("created_by", user.id)
+        .single();
+
+      if (campReadError || !camp) {
+        if (process.env.NODE_ENV === "development") {
+          console.error("Camp created but could not be read after insert", {
+            execution: "browser",
+            authenticatedUserId: user.id,
+            projectHost: new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).host,
+            code: campReadError?.code,
+            message: campReadError?.message,
+            details: campReadError?.details,
+            hint: campReadError?.hint,
+          });
+        }
+        setError("The camp was created, but the app could not load it. Refresh the camp list or contact your administrator.");
+        setLoading(false);
+        return;
+      }
+
+      const { data: membership, error: membershipError } = await supabase
+        .from("camp_memberships")
+        .select("role")
+        .eq("camp_id", camp.id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (membershipError || membership?.role !== "camp_admin") {
+        if (process.env.NODE_ENV === "development") {
+          console.error("Camp creator membership verification failed", {
+            campId: camp.id,
+            authenticatedUserId: user.id,
+            code: membershipError?.code,
+            message: membershipError?.message,
+            details: membershipError?.details,
+            hint: membershipError?.hint,
+          });
+        }
+        setError("The camp was created, but its admin membership could not be verified. Please refresh or contact your camp administrator.");
+        setLoading(false);
+        return;
+      }
+
+      router.push(`/dashboard/camps/${camp.id}`);
       router.refresh();
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
