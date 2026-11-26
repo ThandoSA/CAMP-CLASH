@@ -35,27 +35,8 @@ export default function NewCampPage() {
     try {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError || !user) {
-        if (process.env.NODE_ENV === "development") {
-          console.error("Camp creation authentication failed", {
-            execution: "browser",
-            authenticatedUserId: user?.id ?? null,
-            validSession: false,
-            code: authError?.code,
-            message: authError?.message,
-          });
-        }
         router.replace(`/login?next=${encodeURIComponent("/dashboard/camps/new")}`);
         return;
-      }
-
-      if (process.env.NODE_ENV === "development") {
-        console.info("Creating camp with authenticated browser client", {
-          execution: "browser",
-          authenticatedUserId: user.id,
-          validSession: true,
-          projectHost: new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).host,
-          insertPayload: { ...payload, created_by: user.id },
-        });
       }
 
       const { error: createError } = await supabase
@@ -63,24 +44,7 @@ export default function NewCampPage() {
         .insert({ ...payload, created_by: user.id });
 
       if (createError) {
-        if (process.env.NODE_ENV === "development") {
-          console.error("Camp creation failed", {
-            execution: "browser",
-            authenticatedUserId: user.id,
-            validSession: true,
-            projectHost: new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).host,
-            insertPayload: { ...payload, created_by: user.id },
-            code: createError.code,
-            message: createError.message,
-            details: createError.details,
-            hint: createError.hint,
-          });
-        }
-        setError(
-          process.env.NODE_ENV === "development"
-            ? `Camp creation failed (${createError.code || "unknown"}): ${createError.message}${createError.details ? ` Details: ${createError.details}` : ""}${createError.hint ? ` Hint: ${createError.hint}` : ""}`
-            : "Camp creation failed. Check the camp details and try again.",
-        );
+        setError("Camp creation failed. Check the camp details and try again.");
         setLoading(false);
         return;
       }
@@ -93,17 +57,6 @@ export default function NewCampPage() {
         .single();
 
       if (campReadError || !camp) {
-        if (process.env.NODE_ENV === "development") {
-          console.error("Camp created but could not be read after insert", {
-            execution: "browser",
-            authenticatedUserId: user.id,
-            projectHost: new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).host,
-            code: campReadError?.code,
-            message: campReadError?.message,
-            details: campReadError?.details,
-            hint: campReadError?.hint,
-          });
-        }
         setError("The camp was created, but the app could not load it. Refresh the camp list or contact your administrator.");
         setLoading(false);
         return;
@@ -117,16 +70,6 @@ export default function NewCampPage() {
         .maybeSingle();
 
       if (membershipError || membership?.role !== "camp_admin") {
-        if (process.env.NODE_ENV === "development") {
-          console.error("Camp creator membership verification failed", {
-            campId: camp.id,
-            authenticatedUserId: user.id,
-            code: membershipError?.code,
-            message: membershipError?.message,
-            details: membershipError?.details,
-            hint: membershipError?.hint,
-          });
-        }
         setError("The camp was created, but its admin membership could not be verified. Please refresh or contact your camp administrator.");
         setLoading(false);
         return;

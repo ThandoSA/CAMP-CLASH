@@ -36,9 +36,14 @@ test("camp form authenticates, inserts without RETURNING, then reads after creat
   assert.match(form, /\.from\("camps"\)\s*\.select\("id"\)\s*\.eq\("slug",\s*slug\)\s*\.eq\("created_by",\s*user\.id\)/s);
   assert.match(form, /\.from\("camp_memberships"\)/);
   assert.match(form, /membership\?\.role !== "camp_admin"/);
-  assert.match(form, /insertPayload:/);
-  assert.match(form, /details: createError\.details/);
-  assert.match(form, /hint: createError\.hint/);
+  assert.doesNotMatch(form, /debug_camp_clash_auth_context/);
+  assert.doesNotMatch(form, /console\.(?:info|warn|error|debug)\(/);
   assert.doesNotMatch(form, /fetch\(["']\/api\/camps/);
   assert.equal(existsSync(new URL("../app/api/camps/route.ts", import.meta.url)), false);
+});
+
+test("SQL setup contains no temporary camp auth diagnostic and retains camp RLS and creator trigger", () => {
+  assert.doesNotMatch(sql, /debug_camp_clash_auth_context/);
+  assert.match(sql, /create policy "Authenticated users create camps for themselves"[\s\S]*?with check \(created_by = \(select auth\.uid\(\)\)\)/);
+  assert.match(sql, /create trigger on_camp_created_add_creator[\s\S]*?after insert on public\.camps[\s\S]*?execute function public\.add_camp_creator_as_admin\(\)/);
 });
